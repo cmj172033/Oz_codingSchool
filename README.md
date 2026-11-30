@@ -1,2 +1,0 @@
-# Oz_codingSchool
-hello
