@@ -7,7 +7,12 @@ from starlette.responses import FileResponse
 
 from app.apis import update  # noqa: F401  # update.py의 엔드포인트를 라우터에 등록하기 위해 import
 from app.apis.practice_apis import router as practice_router
+# 추가
+from app.apis.amend import router as amend_router
+
 app = FastAPI()
+# 추가
+app.include_router(amend_router)
 
 # practice API 라우터 등록 (catch-all 라우트보다 먼저 등록해야 함)
 app.include_router(practice_router)
