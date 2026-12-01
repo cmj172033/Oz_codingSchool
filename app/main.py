@@ -5,7 +5,15 @@ from fastapi import FastAPI
 from starlette.staticfiles import StaticFiles
 from starlette.responses import FileResponse
 
+# 추가
+from app.apis.remove import router as remove_router
+
 app = FastAPI()
+
+# 추가
+app.include_router(remove_router, prefix="/practice_api")
+
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
