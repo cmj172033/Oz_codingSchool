@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from pydantic import BaseModel
-from .practice_apis import user_list
+from .apis.practice_apis import user_list
 
 router = APIRouter(prefix="/practice_api", tags=["users"])
 
