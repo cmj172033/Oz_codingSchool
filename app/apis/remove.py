@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 # HTTPException: 에러 응답(404 등)을 만들 때 쓰는 예외 객체 (raise와 함께 씀)
 
 from app.apis.practice_apis import user_list
-# app/apis/user_data.py 파일에 있는 user_list(회원 데이터 리스트)를 가져오기. (삭제할 데이터가 있어야 하니까)
+# app/apis/practice_apis.py 파일에 있는 user_list(회원 데이터 리스트)를 가져오기. (삭제할 데이터가 있어야 하니까)
 
 router = APIRouter()
 # 이 파일 전용 라우터 만들어 아래 API 함수들이 이 router에 등록되고, 나중에 practice_apis.py에서 이걸 불러와 합친다.
@@ -20,7 +20,7 @@ router = APIRouter()
 # 함수 정의 : user_id 와 이름이 똑같아야 연결됨
 
 
-@router.delete("/users/{user_칟id}")
+@router.delete("/users/{user_id}")
 def delete_user(user_id: int):      # { : int }: 정수여야 한다.
     for user in user_list:          # user_list에서 회원을 한 명씩 꺼내 user에 담으며 반복
         if user["id"] == user_id:   # 지금 꺼낸 회원의 id가, 요청으로 받은 user_id와 같은지 확인
