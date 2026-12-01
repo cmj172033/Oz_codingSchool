@@ -146,8 +146,6 @@ git push origin feature/login
 
 ### 4. Outro : 팀 적용 방향 (사례) -- 고은
 
-4. Outroduction
-
 앞에서 살펴본 두 전략은 완성한 기능을 언제, 어떤 단위로 합치는지에서 차이가 난다. Git Flow는 여러 기능을 'develop'에 모으고 'release'에서 출시할 버전을 검증한다. GitHub Flow는 작업 브랜치에서 변경을 준비하고, 검토를 마치면 PR을 통해 'main'에 합친다.
 
 |전략          | 장점                       | 단점                                |
