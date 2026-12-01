@@ -7,6 +7,8 @@
 
 ### 2. Github Flow : 소규모 -- 민주
 
+
+
 ### 3. Git Flow : 대규모 프로젝트 --- 륭
 
 ![](https://velog.velcdn.com/images/myoungji-kim/post/0f857cab-2474-4b33-872f-573742c0e9b1/image.png)
