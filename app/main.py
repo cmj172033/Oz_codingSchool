@@ -5,7 +5,12 @@ from fastapi import FastAPI
 from starlette.staticfiles import StaticFiles
 from starlette.responses import FileResponse
 
+from app.apis import update  # noqa: F401  # update.py의 엔드포인트를 라우터에 등록하기 위해 import
+from app.apis.practice_apis import router as practice_router
 app = FastAPI()
+
+# practice API 라우터 등록 (catch-all 라우트보다 먼저 등록해야 함)
+app.include_router(practice_router)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
