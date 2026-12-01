@@ -7,10 +7,13 @@ from starlette.responses import FileResponse
 
 # 추가
 from app.apis.amend import router as amend_router
+from app.apis.remove import router as remove_router
 
 app = FastAPI()
-# 추가
 app.include_router(amend_router)
+app.include_router(remove_router, prefix="/practice_api")
+
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
