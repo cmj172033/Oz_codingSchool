@@ -2,18 +2,18 @@ import enum
 
 
 class Gender(str, enum.Enum):
-    MALE = "MALE"
-    FEMALE = "FEMALE"
+    M = "M"  # male
+    F = "F"  # female
 
 
 class Role(str, enum.Enum):
-    ADMIN = "ADMIN"
-    DOCTOR = "DOCTOR"
-    STAFF = "STAFF"
+    PENDING = "PENDING"  # 권한 부여 대기
+    STAFF = "STAFF"      # 폐렴 추적 관련 데이터 CRUD 허용
+    ADMIN = "ADMIN"      # 전체 데이터 CRUD 허용
 
 
 class Department(str, enum.Enum):
-    RADIOLOGY = "RADIOLOGY"                  # 영상의학과
-    PULMONOLOGY = "PULMONOLOGY"              # 호흡기내과
-    INTERNAL_MEDICINE = "INTERNAL_MEDICINE"  # 내과
-    EMERGENCY = "EMERGENCY"                  # 응급의학과
+    MEDICAL = "MEDICAL"    # 의료진
+    DEV = "DEV"            # 개발팀
+    RESEARCH = "RESEARCH"  # 연구진
+    
