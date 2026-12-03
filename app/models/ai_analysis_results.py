@@ -1,4 +1,3 @@
-cat << 'EOF' > ai_analysis_results.py
 from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -34,4 +33,3 @@ class AiAnalysisResult(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, onupdate=func.now())
 
     record: Mapped["MedicalRecord"] = relationship(back_populates="ai_analysis_results")
-EOF
