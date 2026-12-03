@@ -1,3 +1,7 @@
+from fastapi import APIRouter
+
+router = APIRouter(prefix="/practice_api", tags=["practice"])
+
 user_list = [
 	{
 		"id": 1,
