@@ -10,6 +10,11 @@ from app.apis.practice_apis import router as practice_router
 # 추가
 from app.apis.amend import router as amend_router
 from app.apis.remove import router as remove_router
+# [5일차] User API 라우터 (각자 자기 파일 안에 엔드포인트만 추가하면 됨)
+from app.apis.token import router as token_router  # A
+from app.apis.auth import router as auth_router    # B
+from app.apis.me import router as me_router        # C
+from app.apis.admin import router as admin_router  # D
 
 app = FastAPI()
 app.include_router(amend_router)
@@ -19,6 +24,12 @@ app.include_router(remove_router, prefix="/practice_api")
 
 # practice API 라우터 등록 (catch-all 라우트보다 먼저 등록해야 함)
 app.include_router(practice_router)
+
+# [5일차] User API 라우터 등록 (catch-all 라우트보다 먼저 등록해야 함)
+app.include_router(token_router)
+app.include_router(auth_router)
+app.include_router(me_router)
+app.include_router(admin_router)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
