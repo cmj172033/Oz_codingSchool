@@ -1,7 +1,9 @@
+import logging
 import os
+import time
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from starlette.staticfiles import StaticFiles
 from starlette.responses import FileResponse
 
@@ -15,8 +17,35 @@ from app.apis.token import router as token_router  # A
 from app.apis.auth import router as auth_router    # B
 from app.apis.me import router as me_router        # C
 from app.apis.admin import router as admin_router  # D
+from app.core.config import settings
 
 app = FastAPI()
+
+# [5일차] NFR-USER-003 API 성능 측정 (A)
+# 모든 요청에 처리 시간을 X-Process-Time 헤더(초)로 붙이고,
+# User API 가 기준 시간(SLOW_API_THRESHOLD_SECONDS)을 넘으면 서버 로그에 경고를 남긴다.
+# 미들웨어라서 각 API(B·C·D) 코드는 바꿀 필요가 없다.
+perf_logger = logging.getLogger("uvicorn.error")
+USER_API_PREFIXES = ("/api/v1/users", "/api/v1/admin")
+
+
+@app.middleware("http")
+async def add_process_time_header(request: Request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    elapsed = time.perf_counter() - start
+    response.headers["X-Process-Time"] = f"{elapsed:.4f}"
+    threshold = settings.SLOW_API_THRESHOLD_SECONDS
+    if request.url.path.startswith(USER_API_PREFIXES) and elapsed > threshold:
+        perf_logger.warning(
+            "NFR-USER-003 응답 시간 초과: %s %s %.4f초 (기준 %.1f초)",
+            request.method,
+            request.url.path,
+            elapsed,
+            threshold,
+        )
+    return response
+
 app.include_router(amend_router)
 app.include_router(remove_router, prefix="/practice_api")
 
