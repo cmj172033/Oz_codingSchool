@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     # 리프레시 토큰 쿠키의 Secure 옵션. HTTPS 로 배포할 때 .env 에서 True 로 바꾼다.
     COOKIE_SECURE: bool = False
 
+    # --- API 성능 (NFR-USER-003) ---
+    # User API 응답 시간 기준(초). 넘으면 서버 로그에 경고를 남긴다. (요청은 중단하지 않음)
+    SLOW_API_THRESHOLD_SECONDS: float = 3.0
+
     @field_validator("SECRET_KEY", mode="before")
     @classmethod
     def _empty_secret_key_to_default(cls, value):
