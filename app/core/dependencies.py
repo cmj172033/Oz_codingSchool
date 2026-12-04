@@ -17,7 +17,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db.databases import async_get_db
-from app.core.security import ACCESS_TOKEN_TYPE, decode_token
+from app.core.security import ACCESS_TOKEN_TYPE, decode_token_claims, is_token_issued_before_signup
 from app.models.enums import Role
 from app.models.user import User
 
@@ -34,6 +34,7 @@ async def get_current_user(
     """Authorization: Bearer <access_token> 으로 현재 로그인한 사용자를 찾는다.
 
     - 토큰이 없거나 잘못됐거나 만료됨 -> 401 (프론트엔드가 401 을 받으면 /users/refresh 로 재발급을 시도함)
+    - 토큰이 회원 가입 전에 발급됨(탈퇴 회원의 id 재사용) -> 401
     - 비활성화된 계정 -> 403
     """
     credentials_exception = HTTPException(
@@ -42,12 +43,14 @@ async def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        user_id = decode_token(token, ACCESS_TOKEN_TYPE)
+        claims = decode_token_claims(token, ACCESS_TOKEN_TYPE)
     except jwt.InvalidTokenError:
         raise credentials_exception
 
-    user = await db.get(User, user_id)
+    user = await db.get(User, claims.user_id)
     if user is None:
+        raise credentials_exception
+    if is_token_issued_before_signup(claims.issued_at, user.created_at):
         raise credentials_exception
     if not user.is_active:
         raise HTTPException(
