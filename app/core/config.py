@@ -1,4 +1,7 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
+
+DEV_SECRET_KEY = "local-dev-only-secret-key-change-me-in-env"
 
 
 class Settings(BaseSettings):
@@ -7,6 +10,23 @@ class Settings(BaseSettings):
     DB_HOST: str = "localhost"
     DB_PORT: str = "3306"
     DB_NAME: str = "ai_health"
+
+    # --- JWT 인증 (NFR-USER-001) ---
+    # 실제 값은 .env 의 SECRET_KEY 로 덮어쓴다. (아래 기본값은 로컬 개발용이며 배포 환경에서 사용 금지)
+    SECRET_KEY: str = DEV_SECRET_KEY
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30  # 액세스 토큰 30분
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7     # 리프레시 토큰 7일
+    # 리프레시 토큰 쿠키의 Secure 옵션. HTTPS 로 배포할 때 .env 에서 True 로 바꾼다.
+    COOKIE_SECURE: bool = False
+
+    @field_validator("SECRET_KEY", mode="before")
+    @classmethod
+    def _empty_secret_key_to_default(cls, value):
+        # .env.example 을 그대로 복사해 SECRET_KEY= 가 비어 있으면 JWT 생성이 실패(500)하므로 개발용 기본값을 쓴다.
+        if value is None or not str(value).strip():
+            return DEV_SECRET_KEY
+        return value
 
     model_config = {
         "env_file": ".env",
