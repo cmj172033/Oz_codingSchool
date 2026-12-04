@@ -21,7 +21,7 @@
 | 9 | REQ-USER-008 비밀번호 변경 | 기능 | `PATCH /api/v1/users/me/password` | C |
 | 10 | REQ-USER-009 회원 탈퇴 | 기능 | `DELETE /api/v1/users/me` | C |
 | - | NFR-USER-002 비밀번호 입력 보안 | 비기능 | 해당 없음 (화면: login, signup, my-page 템플릿) | 미정 |
-| - | NFR-USER-003 API 성능 (3초 이내) | 비기능 | 모든 User API | 모두 |
+| 11 | NFR-USER-003 API 성능 (3초 이내) | 비기능 | 모든 User API에 적용 (측정: `X-Process-Time` 헤더) | A |
 
 ---
 
@@ -887,29 +887,96 @@ sqlite3 ai_health.db "UPDATE users SET role='ADMIN' WHERE email='내이메일@ex
 
 ---
 
-## 11. 비기능 요구사항 적용
+## 11. API 성능 (NFR-USER-003) — A · roberthoh-hub
+
+> 비기능 요구사항이라 새 API가 아니라, 모든 User API에 적용되는 측정 방법을 정의한다. (구현: A, `feat/ryunghoh-perf` 브랜치에서 dev로 PR)
+
+### 1. 개요
+
+| 항목 | 내용 |
+| ---- | ---- |
+| 요구사항 | 모든 유저 API는 최대 3초 이내에 로직을 처리하고 응답한다. |
+| 적용 대상 | `/api/v1/users/*`, `/api/v1/admin/*` (User API 10개 전체) |
+| 구현 방식 | `app/main.py`에 응답 시간 측정 미들웨어 추가 |
+| 기준 시간 | 3초 (`config.py`의 `SLOW_API_THRESHOLD_SECONDS`, 기본 3.0초. `.env`에서 바꿀 수 있음) |
+| 담당 | A (roberthoh-hub). B·C·D 코드는 변경 없음 (미들웨어가 모든 요청에 자동 적용) |
+
+### 2. 동작
+
+1. 요청이 들어오면 처리 시작 시각을 기록한다.
+2. API 처리가 끝나면 걸린 시간(초)을 계산한다.
+3. 응답 헤더 `X-Process-Time`에 걸린 시간을 넣는다. (모든 요청)
+4. User API(`/api/v1/users`, `/api/v1/admin`)가 기준 시간(3초)을 넘으면 서버 로그에 경고를 남긴다.
+5. 응답 본문과 상태 코드는 바꾸지 않는다.
+
+### 3. 응답 Headers (모든 API에 추가)
+
+| Key | 예시 값 | 설명 |
+| --- | ------- | ---- |
+| X-Process-Time | `0.0123` | 서버가 요청을 처리하는 데 걸린 시간(초, 소수점 4자리) |
+
+#### 서버 로그 예시 (3초 초과 시)
+
+```text
+WARNING  NFR-USER-003 응답 시간 초과: POST /api/v1/users/login 3.2140초 (기준 3.0초)
+```
+
+### 4. 확인 방법
+
+| 방법 | 내용 |
+| ---- | ---- |
+| Swagger | 각 API 실행 후 Responses의 응답 헤더에서 `x-process-time` 확인 |
+| 통합 테스트 (5단계) | 10개 API의 `X-Process-Time`을 아래 표에 기록하고 모두 3초 미만인지 확인 |
+| 서버 로그 | 테스트 중 "응답 시간 초과" 경고가 없는지 확인 |
+
+#### 통합 테스트 기록표 (5단계에서 작성)
+
+| API | X-Process-Time (초) | 3초 이내 |
+| --- | ------------------- | -------- |
+| POST /users/signup | | |
+| POST /users/login | | |
+| POST /users/refresh | | |
+| POST /users/logout | | |
+| GET /admin/users | | |
+| PATCH /admin/users/role | | |
+| GET /users/me | | |
+| PATCH /users/me | | |
+| PATCH /users/me/password | | |
+| DELETE /users/me | | |
+
+### 5. 비고
+
+- 비밀번호 해싱(Argon2)은 무차별 대입을 막기 위해 일부러 느리게 만든 계산이라, 회원가입·로그인·비밀번호 변경이 가장 오래 걸리는 API가 된다. 이 세 API를 중점적으로 확인한다.
+- 회원 목록 조회(D)는 DB를 한 번의 쿼리로 조회하고, 회원 수가 늘어나도 3초를 넘지 않는지 확인한다.
+- `X-Process-Time`은 서버 안에서 걸린 시간이다. 네트워크 시간은 포함하지 않으므로, 브라우저나 Swagger에 보이는 전체 시간(Duration)보다 짧게 나온다.
+- 기준 시간을 넘어도 요청을 중단하지는 않는다. 측정과 경고만 하며, 원인은 로그를 보고 해당 API 담당자가 고친다.
+
+---
+
+## 12. 비기능 요구사항 적용
 
 | 요구사항 | 적용 방법 | 담당 |
 | -------- | --------- | ---- |
 | NFR-USER-001 인증/인가 | 공통 기반(`security.py`, `dependencies.py`) + 로그인(B) + 재발급·로그아웃(A). 인증이 필요한 API는 `CurrentUser`, 관리자 API는 `AdminUser` 의존성으로 적용 | A, B |
 | NFR-USER-002 비밀번호 입력 보안 | 화면 작업. 입력란 마스킹(`type="password"`)은 이미 적용, 비밀번호 보기 아이콘만 추가 필요 | 미정 (팀장 배정) |
-| NFR-USER-003 API 성능 | 모든 User API 3초 이내 응답. 통합 테스트에서 Swagger의 응답 시간으로 확인 | 모두 |
+| NFR-USER-003 API 성능 | 응답 시간 측정 미들웨어로 모든 응답에 `X-Process-Time` 헤더 추가, 3초 초과 시 서버 로그 경고. 통합 테스트에서 10개 API 기록 (11번 참고) | A (측정), 모두 (각 API 성능) |
 
 ---
 
-## 12. 구현 파일
+## 13. 구현 파일
 
 | 파일 | 내용 | 담당 |
 | ---- | ---- | ---- |
 | `app/core/security.py`, `app/core/dependencies.py`, `app/schemas/user.py` | 공통 기반 (병합 완료) | A |
 | `app/apis/token.py` | 재발급, 로그아웃 | A |
+| `app/main.py` (미들웨어 `add_process_time_header`), `app/core/config.py` (`SLOW_API_THRESHOLD_SECONDS`) | API 성능 측정 (NFR-USER-003, `feat/ryunghoh-perf`) | A |
 | `app/schemas/auth.py`, `app/apis/auth.py` | 회원가입, 로그인 | B |
 | `app/schemas/me.py`, `app/apis/me.py` | 마이페이지 조회·수정, 비밀번호 변경, 탈퇴 | C |
 | `app/schemas/admin.py`, `app/apis/admin.py` | 회원 목록 조회, 권한 변경 | D |
 
 ---
 
-## 13. 쟁점과 협의 필요 사항 (2026-12-04 21:45 기준)
+## 14. 쟁점과 협의 필요 사항 (2026-12-04 21:45 기준)
 
 | # | 쟁점 | 관련 API | 상태 | 내용 |
 | - | ---- | -------- | ---- | ---- |
