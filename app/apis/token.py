@@ -14,8 +14,9 @@ from app.core.security import (
     REFRESH_TOKEN_COOKIE_NAME,
     REFRESH_TOKEN_TYPE,
     create_access_token,
-    decode_token,
+    decode_token_claims,
     delete_refresh_token_cookie,
+    is_token_issued_before_signup,
 )
 from app.models.user import User
 
@@ -42,7 +43,8 @@ async def refresh_access_token(
 ):
     """HttpOnly 쿠키의 리프레시 토큰을 검증해 새 액세스 토큰을 발급한다.
 
-    쿠키가 없거나, 만료·위조됐거나, 회원이 없거나 비활성이면 401 -> 프론트엔드가 재로그인을 유도한다.
+    쿠키가 없거나, 만료·위조됐거나, 회원이 없거나 비활성이거나,
+    회원 가입 전에 발급된 토큰(탈퇴 회원의 id 재사용)이면 401 -> 프론트엔드가 재로그인을 유도한다.
     """
     relogin_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -52,12 +54,14 @@ async def refresh_access_token(
         raise relogin_exception
 
     try:
-        user_id = decode_token(refresh_token, REFRESH_TOKEN_TYPE)
+        claims = decode_token_claims(refresh_token, REFRESH_TOKEN_TYPE)
     except jwt.InvalidTokenError:
         raise relogin_exception
 
-    user = await db.get(User, user_id)
+    user = await db.get(User, claims.user_id)
     if user is None or not user.is_active:
+        raise relogin_exception
+    if is_token_issued_before_signup(claims.issued_at, user.created_at):
         raise relogin_exception
 
     return AccessTokenResponse(access_token=create_access_token(user.id))
