@@ -119,8 +119,8 @@ async def create_medical_record(
     summary="진료기록 상세 조회 (REQ-MDR-003)",
 )
 async def get_medical_record(record_id: int, staff_user: StaffUser, db: DbSession):
-    # TODO(Chae-Eun Seo): return MedicalRecordDetailResponse.from_record(await get_record_or_404(db, record_id))
-    raise not_implemented("Chae-Eun Seo")
+    record = await get_record_or_404(db, record_id)
+    return MedicalRecordDetailResponse.from_record(record)
 
 
 # ==================================================

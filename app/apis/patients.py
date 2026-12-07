@@ -89,8 +89,26 @@ async def list_patients(
     min_age: Annotated[int | None, Query(ge=0, description="최소 나이 (포함)")] = None,
     max_age: Annotated[int | None, Query(ge=0, description="최대 나이 (포함)")] = None,
 ):
-    # TODO(Chae-Eun Seo): min_age > max_age 이면 400, 조건을 WHERE 로 걸고 최신 등록순 정렬, 배열 그대로 return
-    raise not_implemented("Chae-Eun Seo")
+    if min_age is not None and max_age is not None and min_age > max_age:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="최소 나이는 최대 나이보다 클 수 없습니다.",
+        )
+
+    stmt = select(Patient)
+
+    if name and name.strip():
+        stmt = stmt.where(Patient.name.ilike(f"%{name.strip()}%"))
+    if gender is not None:
+        stmt = stmt.where(Patient.gender == gender)
+    if min_age is not None:
+        stmt = stmt.where(Patient.age >= min_age)
+    if max_age is not None:
+        stmt = stmt.where(Patient.age <= max_age)
+
+    stmt = stmt.order_by(Patient.created_at.desc(), Patient.id.desc())
+    result = await db.scalars(stmt)
+    return list(result.all())
 
 
 # ==================================================
