@@ -68,3 +68,12 @@ class PatientResponse(BaseModel):
 # 담당자 작성 칸 (요청 스키마)
 # 등록 요청의 phone_number 는 모델에 넣을 때 Patient(phone=body.phone_number) 로 옮긴다.
 # ===========================================================================
+
+
+class PatientCreateRequest(BaseModel):
+    """환자 등록 요청 (REQ-PTNT-001) — cmj172033"""
+
+    name: PatientName
+    age: PatientAge
+    gender: Gender
+    phone_number: PhoneNumber
