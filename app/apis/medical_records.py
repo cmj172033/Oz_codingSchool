@@ -12,12 +12,21 @@
 - 404 조회    : app.services.lookups        -> get_patient_or_404, get_record_or_404 (xray_images 함께 로드)
 - 파일 저장   : app.services.xray_storage   -> save_xray_image(file) -> image_url, delete_xray_files([...])
 """
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.dependencies import DbSession, MedicalUser, StaffUser
+from app.models.medical_record import MedicalRecord
+from app.models.xray_image import XrayImage
 from app.schemas.medical_record import MedicalRecordDetailResponse
+from app.services.lookups import get_patient_or_404, get_record_or_404
+from app.services.xray_storage import delete_xray_files, save_xray_image
+
+DUPLICATE_CHART_MESSAGE = "이미 등록된 차트 번호입니다."
 
 router = APIRouter(prefix="/api/v1/medical-records", tags=["medical-records"])
 
@@ -48,11 +57,57 @@ async def create_medical_record(
     symptoms: Annotated[str, Form(min_length=1, description="진료된 증상")],
     xray_image: Annotated[UploadFile, File(description="흉부 X-Ray 이미지 (jpg, jpeg, png)")],
 ):
-    # TODO(roberthoh-hub): get_patient_or_404 -> chart_number 중복이면 409 -> image_url = await save_xray_image(xray_image)
-    #          MedicalRecord + XrayImage(image_url, shooting_datetime=업로드 시각, uploader_id=medical_user.id)
-    #          한 트랜잭션으로 저장 (IntegrityError 는 409, 실패 시 delete_xray_files([image_url]))
-    #          return MedicalRecordDetailResponse.from_record(await get_record_or_404(db, record.id))
-    raise not_implemented("roberthoh-hub")
+    # 1. 입력값 정리 (공백만 입력한 경우도 거절)
+    chart_number = chart_number.strip()
+    symptoms = symptoms.strip()
+    if not chart_number or not symptoms:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="차트 번호와 증상을 입력해 주세요.",
+        )
+
+    # 2. 환자 존재 확인 (없으면 404)
+    await get_patient_or_404(db, patient_id)
+
+    # 3. 차트 번호 중복 확인 (409)
+    duplicate = await db.scalar(
+        select(MedicalRecord.id).where(MedicalRecord.chart_number == chart_number)
+    )
+    if duplicate is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=DUPLICATE_CHART_MESSAGE)
+
+    # 4. X-Ray 파일 저장 (형식·용량이 맞지 않으면 400, 파일은 남지 않음)
+    image_url = await save_xray_image(xray_image)
+
+    # 5. 진료기록 + X-Ray 이미지를 한 트랜잭션으로 저장
+    record = MedicalRecord(patient_id=patient_id, chart_number=chart_number, symptoms=symptoms)
+    record.xray_images.append(
+        XrayImage(
+            image_url=image_url,
+            # 프론트엔드가 촬영일시를 보내지 않으므로 업로드 시각(UTC, created_at 과 같은 기준)으로 저장
+            shooting_datetime=datetime.now(UTC).replace(tzinfo=None),
+            uploader_id=medical_user.id,
+        )
+    )
+    db.add(record)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        # 동시 요청으로 같은 차트 번호가 먼저 저장된 경우
+        await db.rollback()
+        delete_xray_files([image_url])
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=DUPLICATE_CHART_MESSAGE) from exc
+    except SQLAlchemyError as exc:
+        await db.rollback()
+        delete_xray_files([image_url])
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="진료기록 등록 중 오류가 발생했습니다.",
+        ) from exc
+
+    # 6. 상세 조회와 같은 형태로 응답 (xray_image_url 포함)
+    saved = await get_record_or_404(db, record.id)
+    return MedicalRecordDetailResponse.from_record(saved)
 
 
 # ==================================================
