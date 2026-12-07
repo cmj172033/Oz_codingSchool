@@ -86,3 +86,10 @@ class PatientUpdateRequest(BaseModel):
         if value is None:
             raise ValueError("null 값은 허용하지 않습니다.")
         return value
+class PatientCreateRequest(BaseModel):
+    """환자 등록 요청 (REQ-PTNT-001) — cmj172033"""
+
+    name: PatientName
+    age: PatientAge
+    gender: Gender
+    phone_number: PhoneNumber
