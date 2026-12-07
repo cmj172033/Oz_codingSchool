@@ -21,11 +21,15 @@
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
+from sqlalchemy import select
 
 from app.core.dependencies import DbSession, MedicalUser, StaffUser
 from app.models.enums import Gender
+from app.models.medical_record import MedicalRecord
+from app.models.patient import Patient
 from app.schemas.medical_record import MedicalRecordListItem
-from app.schemas.patient import PatientResponse
+from app.schemas.patient import PatientCreateRequest, PatientResponse
+from app.services.lookups import get_patient_or_404
 
 # [roberthoh-hub] 환자 삭제(REQ-PTNT-005)에서 사용
 from sqlalchemy import select
@@ -56,10 +60,17 @@ def not_implemented(owner: str) -> HTTPException:
     status_code=status.HTTP_201_CREATED,
     summary="환자 등록 (REQ-PTNT-001)",
 )
-async def create_patient(medical_user: MedicalUser, db: DbSession):
-    # TODO(cmj172033): 요청 스키마 PatientCreateRequest 를 schemas/patient.py 에 만들고 인자에 body 로 추가
-    #          Patient(phone=body.phone_number, ...) 저장 -> commit -> refresh -> return
-    raise not_implemented("cmj172033")
+async def create_patient(body: PatientCreateRequest, medical_user: MedicalUser, db: DbSession):
+    patient = Patient(
+        name=body.name,
+        age=body.age,
+        gender=body.gender,
+        phone=body.phone_number,  # API phone_number -> DB phone
+    )
+    db.add(patient)
+    await db.commit()
+    await db.refresh(patient)  # id, created_at 채우기
+    return patient  # PatientResponse 가 phone -> phone_number 로 내보냄
 
 
 # ==================================================
@@ -156,6 +167,10 @@ async def delete_patient(patient_id: int, staff_user: StaffUser, db: DbSession):
     summary="환자별 진료기록 목록 조회 (REQ-MDR-002)",
 )
 async def list_patient_medical_records(patient_id: int, staff_user: StaffUser, db: DbSession):
-    # TODO(cmj172033): get_patient_or_404 -> 그 환자의 MedicalRecord 를 최신 등록순으로 조회 -> 배열 return
-    #          (증상 100자 생략은 MedicalRecordListItem 이 자동으로 처리)
-    raise not_implemented("cmj172033")
+    await get_patient_or_404(db, patient_id)  # 없는 환자면 404
+    result = await db.execute(
+        select(MedicalRecord)
+        .where(MedicalRecord.patient_id == patient_id)
+        .order_by(MedicalRecord.created_at.desc(), MedicalRecord.id.desc())  # 최신 등록순
+    )
+    return result.scalars().all()  # 증상 100자 생략은 MedicalRecordListItem 이 처리
