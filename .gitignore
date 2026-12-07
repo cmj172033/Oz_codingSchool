@@ -23,3 +23,6 @@ envs/
 .python-version
 .DS_Store
 *.db
+
+# [6일차] 업로드된 X-Ray 이미지 (커밋하지 않음)
+media/

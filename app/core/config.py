@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     # User API 응답 시간 기준(초). 넘으면 서버 로그에 경고를 남긴다. (요청은 중단하지 않음)
     SLOW_API_THRESHOLD_SECONDS: float = 3.0
 
+    # --- [6일차] X-Ray 이미지 저장 (REQ-MDR-001) ---
+    # 서버가 실행되는 로컬 저장소에 저장한다. main.py 가 media/ 를 /media 로 서빙하므로
+    # 파일은 media/xray/ 에, DB(xray_images.image_url)에는 /media/xray/<파일명> 을 저장한다.
+    XRAY_UPLOAD_DIR: str = "media/xray"
+    XRAY_URL_PREFIX: str = "/media/xray"
+    XRAY_MAX_BYTES: int = 10 * 1024 * 1024  # 10MB
+
     @field_validator("SECRET_KEY", mode="before")
     @classmethod
     def _empty_secret_key_to_default(cls, value):
