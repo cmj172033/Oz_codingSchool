@@ -27,6 +27,15 @@ from app.models.enums import Gender
 from app.schemas.medical_record import MedicalRecordListItem
 from app.schemas.patient import PatientResponse
 
+# [roberthoh-hub] 환자 삭제(REQ-PTNT-005)에서 사용
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.models.medical_record import MedicalRecord
+from app.models.xray_image import XrayImage
+from app.services.lookups import get_patient_or_404
+from app.services.xray_storage import delete_xray_files
+
 router = APIRouter(prefix="/api/v1/patients", tags=["patients"])
 
 
@@ -110,10 +119,32 @@ async def update_patient(patient_id: int, staff_user: StaffUser, db: DbSession):
     summary="환자 삭제 (REQ-PTNT-005)",
 )
 async def delete_patient(patient_id: int, staff_user: StaffUser, db: DbSession):
-    # TODO(roberthoh-hub): 1) get_patient_or_404  2) 이 환자의 xray_images.image_url 목록 조회
-    #             3) db.delete(patient) -> commit (DB CASCADE 가 진료기록·X-Ray·AI 결과 행 삭제)
-    #             4) 커밋 후 delete_xray_files(urls)  5) Response(status_code=204)
-    raise not_implemented("roberthoh-hub")
+    # 1. 환자 존재 확인 (없으면 404)
+    patient = await get_patient_or_404(db, patient_id)
+
+    # 2. 지우기 전에 이 환자의 X-Ray 파일 경로를 모아 둔다
+    #    (DB CASCADE 는 행만 지우고 media/xray/ 의 파일은 지우지 않음)
+    result = await db.execute(
+        select(XrayImage.image_url)
+        .join(MedicalRecord, XrayImage.record_id == MedicalRecord.id)
+        .where(MedicalRecord.patient_id == patient_id)
+    )
+    image_urls = list(result.scalars().all())
+
+    # 3. 환자 삭제 -> DB 의 ON DELETE CASCADE 가 진료기록 · X-Ray · AI 분석 결과 행을 함께 삭제
+    try:
+        await db.delete(patient)
+        await db.commit()
+    except SQLAlchemyError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="환자 삭제 중 오류가 발생했습니다.",
+        ) from exc
+
+    # 4. DB 삭제가 확정된 뒤에 파일 삭제 (DB 실패 시 파일만 지워지는 일을 막음)
+    delete_xray_files(image_urls)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ==================================================
