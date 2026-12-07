@@ -11,7 +11,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import Gender
 
@@ -70,6 +70,22 @@ class PatientResponse(BaseModel):
 # ===========================================================================
 
 
+# REQ-PTNT-004: 환자 정보 수정 — vancouver1126
+class PatientUpdateRequest(BaseModel):
+    """이름과 연락처만 부분 수정한다. 생략은 허용하지만 null은 허용하지 않는다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: PatientName | None = None
+    phone_number: PhoneNumber | None = None
+
+    @field_validator("name", "phone_number", mode="before")
+    @classmethod
+    def reject_null(cls, value):
+        # 필드가 생략되면 검증 함수는 호출되지 않는다.
+        if value is None:
+            raise ValueError("null 값은 허용하지 않습니다.")
+        return value
 class PatientCreateRequest(BaseModel):
     """환자 등록 요청 (REQ-PTNT-001) — cmj172033"""
 

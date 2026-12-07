@@ -28,6 +28,7 @@ from app.models.enums import Gender
 from app.models.medical_record import MedicalRecord
 from app.models.patient import Patient
 from app.schemas.medical_record import MedicalRecordListItem
+from app.schemas.patient import PatientResponse, PatientUpdateRequest
 from app.schemas.patient import PatientCreateRequest, PatientResponse
 from app.services.lookups import get_patient_or_404
 
@@ -120,8 +121,7 @@ async def list_patients(
     summary="환자 상세 조회 (REQ-PTNT-003)",
 )
 async def get_patient(patient_id: int, staff_user: StaffUser, db: DbSession):
-    # TODO(vancouver1126): return await get_patient_or_404(db, patient_id)
-    raise not_implemented("vancouver1126")
+    return await get_patient_or_404(db, patient_id)
 
 
 # ==================================================
@@ -132,10 +132,32 @@ async def get_patient(patient_id: int, staff_user: StaffUser, db: DbSession):
     response_model=PatientResponse,
     summary="환자 정보 수정 (REQ-PTNT-004)",
 )
-async def update_patient(patient_id: int, staff_user: StaffUser, db: DbSession):
-    # TODO(vancouver1126): 요청 스키마 PatientUpdateRequest(name, phone_number) 를 만들고 인자에 body 로 추가
-    #          보낸 필드만 수정(model_dump(exclude_unset=True)), phone_number -> phone 으로 옮겨 저장
-    raise not_implemented("vancouver1126")
+async def update_patient(
+    patient_id: int,
+    body: PatientUpdateRequest,
+    staff_user: StaffUser,
+    db: DbSession,
+):
+    # 환자가 존재하지 않으면 공통 함수가 404를 반환한다.
+    patient = await get_patient_or_404(db, patient_id)
+
+    # 요청에 실제 포함된 필드만 추출한다.
+    changes = body.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="수정할 정보를 입력해 주세요.",
+        )
+
+    if "name" in changes:
+        patient.name = changes["name"]
+    if "phone_number" in changes:
+        # API 필드명과 DB 컬럼명이 다르다.
+        patient.phone = changes["phone_number"]
+
+    await db.commit()
+    await db.refresh(patient)
+    return patient
 
 
 # ==================================================
