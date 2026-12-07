@@ -3,7 +3,7 @@
 > 흉부 X-Ray AI 진단 서비스 · 환자 관리 · 진료기록 API 명세 (REQ-PTNT-001 ~ 005, REQ-MDR-001 ~ 003, NFR-PTNT-001, NFR-MDR-001)
 > 작성: cmj172033(팀장) · Chae-Eun Seo · vancouver1126 · roberthoh-hub
 > 기준: `dev` 74a2081 (PR #30 공동 뼈대, PR #31 진료기록 등록 · 환자 삭제 병합 후), 4일차 DB 모델(`app/models/`), 프론트엔드 `static/apis.js` · `static/pages.js`
-> 상태: 공통 규칙(0장)은 병합된 코드 기준. 상세 명세(1 ~ 8)는 담당자 작성본을 하나로 합침. 남은 협의 사항은 맨 아래 "협의 필요 사항" 참고
+> 상태: 공통 규칙(0장)은 병합된 코드 기준. 상세 명세(1 ~ 8)는 담당자 최종 작성본(cmj172033 · Chae-Eun Seo 수정본 포함)을 하나로 합침. 남은 협의 사항은 맨 아래 "협의 필요 사항" 참고
 
 ---
 
@@ -278,7 +278,7 @@ sqlite3 ai_health.db "INSERT INTO patients (name, age, gender, phone, created_at
 | 항목 | 내용 |
 | ---- | ---- |
 | API 이름 | 환자 목록 조회 API |
-| 설명 | 로그인된 사내 개발진, 의료 실무진, 연구진이 등록된 환자 목록을 조회하며, 이름 검색 및 성별 · 나이 범위 필터링을 수행한다. |
+| 설명 | 로그인된 사내 개발진, 의료 실무진, 연구진(`StaffUser`)이 등록된 환자 목록을 조회하며, 이름 검색 및 성별 · 나이 범위 필터링을 수행한다. |
 | 엔드포인트(Endpoint) | `/api/v1/patients` |
 | 메서드(Method) | `GET` |
 | 인증 필요 여부 | Y (`StaffUser` — 승인 완료된 사내 직원, `pending` 제외) |
@@ -304,7 +304,7 @@ sqlite3 ai_health.db "INSERT INTO patients (name, age, gender, phone, created_at
 | name | string | N | 환자 이름 검색어 (부분 일치 검색) |
 | gender | string | N | 성별 필터 (`male` \| `female`) |
 | min_age | integer | N | 최소 나이 필터 (`0` 이상 정수, 포함) |
-| max_age | integer | N | 최대 나이 필터 (`0` 이상 정수, 포함, `min_age` 이상) |
+| max_age | integer | N | 최대 나이 필터 (`0` 이상 정수, 포함) |
 
 - 예: `GET /api/v1/patients?name=홍&gender=male&min_age=30&max_age=60`
 
@@ -323,19 +323,19 @@ sqlite3 ai_health.db "INSERT INTO patients (name, age, gender, phone, created_at
     "gender": "male",
     "phone_number": "01012345678",
     "created_at": "2026-12-07T10:00:00",
-    "updated_at": null
+    "updated_at": "2026-12-07T10:00:00"
   }
 ]
 ```
 
 | 필드명 | 타입 | 설명 |
 | ------ | ---- | ---- |
-| `[]` | array | 조건에 일치하는 환자 정보 객체 목록 (결과 없을 시 빈 배열 `[]`) |
+| `[]` | array | 조건에 일치하는 환자 정보 객체 목록 (결과 없을 시 빈 배열 `[]` 반환) |
 | `[].id` | integer | 환자 고유 ID |
 | `[].name` | string | 환자 이름 |
 | `[].age` | integer | 환자 나이 |
-| `[].gender` | string | 환자 성별 |
-| `[].phone_number` | string | 환자 연락처 (휴대폰 번호, 하이픈 없는 숫자) |
+| `[].gender` | string \| null | 환자 성별 (`male` \| `female` \| `null`) |
+| `[].phone_number` | string | 환자 연락처 (하이픈 없는 11자리 숫자) |
 | `[].created_at` | string (date-time) | 환자 정보 생성일시 |
 | `[].updated_at` | string (date-time) \| null | 환자 정보 최종 수정일시 |
 
@@ -343,30 +343,19 @@ sqlite3 ai_health.db "INSERT INTO patients (name, age, gender, phone, created_at
 
 | 상태 코드 | 상황 | detail |
 | --------- | ---- | ------ |
-| 400 | 잘못된 나이 범위 (`min_age > max_age`) | `최소 나이는 최대 나이보다 클 수 없습니다.` |
+| 400 | `min_age > max_age` 등 나이 범위 조건이 유효하지 않은 경우 | `최소 나이는 최대 나이보다 클 수 없습니다.` |
 | 401 | Bearer 토큰 누락 | `Not authenticated` |
 | 401 | 토큰 만료 · 유효하지 않은 토큰 | `인증 정보가 유효하지 않습니다. 다시 로그인해 주세요.` |
 | 403 | 승인 대기(`pending`) 계정 | `권한이 부여되지 않은 사용자입니다. 관리자에게 권한을 요청해 주세요.` |
 | 403 | 비활성화된 계정 | `비활성화된 사용자입니다.` |
-| 422 | 쿼리 파라미터 타입 또는 형식 오류 | FastAPI 기본 형식 (아래 예시) |
-
-```json
-{
-  "detail": [
-    {
-      "loc": ["query", "min_age"],
-      "msg": "Input should be a valid integer",
-      "type": "int_parsing"
-    }
-  ]
-}
-```
+| 422 | `min_age`, `max_age` 음수 입력 또는 `gender` 형식 오류 등 쿼리 검증 실패 | FastAPI 기본 검증 오류 배열 (`detail[]`) |
 
 ### 4. 비고
 
-- 쿼리 파라미터를 전달하지 않으면 등록된 전체 환자 목록을 반환하며, 복수의 필터(`name`, `gender`, `min_age`, `max_age`) 전달 시 `AND` 조건으로 결합하여 조회한다.
+- 쿼리 파라미터를 전달하지 않으면 등록된 전체 환자 목록을 반환하며, 복수의 필터(`name`, `gender`, `min_age`, `max_age`) 전달 시 `AND` 조건으로 결합하여 최신 등록순(`created_at DESC, id DESC`)으로 조회한다.
 - 권한 검증은 공통 의존성인 `StaffUser`를 사용하며, 미승인(`pending`) 계정은 조회할 수 없다.
-- 연락처 필드명(`phone_number`) 및 목록 반환 구조(배열 형태)는 `app/schemas/patient.py`의 `PatientResponse` 스키마 정의를 따른다.
+- 연락처 필드명(`phone_number`, 하이픈 없는 숫자 11자리) 및 목록 반환 구조는 `app/schemas/patient.py`의 `PatientResponse` 스키마 정의를 따른다.
+- 401 · 403 메시지는 공통 의존성(`CurrentUser`, `StaffUser`)이 보내는 문장이다 (0-9 참고).
 - 비기능 요구사항(NFR-PTNT-001)에 따라 모든 요청은 최대 **3초 이내**에 처리하고 응답한다 (`X-Process-Time` 헤더로 확인).
 
 ---
@@ -725,8 +714,6 @@ sqlite3 ai_health.db "INSERT INTO patients (name, age, gender, phone, created_at
 
 ## 7. 환자별 진료기록 목록 조회 API (REQ-MDR-002) — cmj172033
 
-> ⚠️ 담당자 원본 파일이 2번 "요청(Request) – Headers" 표에서 끊겨 있어, 그 뒤는 공통 규칙(0장)과 공통 스키마(`MedicalRecordListItem`) 기준으로 채웠다. **cmj172033 확인 필요.**
-
 ### 1. API 개요
 
 | 항목 | 내용 |
@@ -743,49 +730,49 @@ sqlite3 ai_health.db "INSERT INTO patients (name, age, gender, phone, created_at
 
 | Key | Value | 설명 |
 | --- | ----- | ---- |
-| Authorization | `Bearer {access_token}` | staff 이상 계정의 액세스 토큰 |
+| Authorization | `Bearer {access_token}` | 로그인 시 받은 액세스 토큰 |
 
 #### 경로 파라미터
 
-| 파라미터명 | 타입 | 필수 | 설명 |
-| ---------- | ---- | ---- | ---- |
+| 파라미터명 | 타입 | 필수 (Y / N) | 설명 |
+| ---------- | ---- | ------------ | ---- |
 | patient_id | integer | Y | 환자 고유 ID |
 
-#### 본문 필드 · 쿼리 파라미터
+#### 쿼리 파라미터
 
-| 파라미터명 | 타입 | 필수 | 설명 |
-| ---------- | ---- | ---- | ---- |
-| 없음 | - | N | 사용하지 않음 |
+| 쿼리 파라미터명 | 타입 | 필수 | 설명 |
+| --------------- | ---- | ---- | ---- |
+| 없음 | - | N | 쿼리 파라미터를 사용하지 않음 |
 
 ### 3. 응답(Response)
 
 #### 성공
 
-- 200 OK · `MedicalRecordListItem` 배열 (최신 등록순)
+- 200 OK · `list[MedicalRecordListItem]` (진료기록이 없으면 빈 배열 `[]`)
 
 ```json
 [
   {
     "id": 2,
     "chart_number": "C-002",
-    "symptoms": "앞 100자까지 표시되고 뒤는 생략됩니다…",
-    "created_at": "2026-12-07T16:10:00"
+    "symptoms": "기침과 발열이 3일째 지속되며 호흡 시 흉통이 있음 …",
+    "created_at": "2026-12-07T17:40:00"
   },
   {
     "id": 1,
     "chart_number": "C-001",
-    "symptoms": "3일 전부터 기침, 37.8도 발열",
-    "created_at": "2026-12-07T15:30:00"
+    "symptoms": "가벼운 기침",
+    "created_at": "2026-12-07T17:35:00"
   }
 ]
 ```
 
-| 필드명 | 타입 | 설명 |
-| ------ | ---- | ---- |
-| `[].id` | integer | 진료기록 ID |
-| `[].chart_number` | string | 진료 차트 번호 |
-| `[].symptoms` | string | 증상 (100자 초과 시 앞 100자 + `…`) |
-| `[].created_at` | string | 생성일시 |
+| 필드 | 타입 | 설명 |
+| ---- | ---- | ---- |
+| id | integer | 진료 기록 ID |
+| chart_number | string | 진료 차트 번호 |
+| symptoms | string | 증상. 100자를 넘으면 앞 100자 + `…` |
+| created_at | datetime | 생성일시 |
 
 #### 실패
 
@@ -795,15 +782,16 @@ sqlite3 ai_health.db "INSERT INTO patients (name, age, gender, phone, created_at
 | 401 | 토큰이 잘못됐거나 만료됨 | `인증 정보가 유효하지 않습니다. 다시 로그인해 주세요.` |
 | 403 | 권한 대기(pending) 회원 | `권한이 부여되지 않은 사용자입니다. 관리자에게 권한을 요청해 주세요.` |
 | 403 | 비활성화된 계정 | `비활성화된 사용자입니다.` |
-| 404 | 환자가 없음 | `환자를 찾을 수 없습니다.` |
-| 422 | `patient_id`가 정수가 아님 | FastAPI 기본 형식 |
+| 404 | 없는 환자 ID | `환자를 찾을 수 없습니다.` |
+| 422 | `patient_id`가 숫자가 아님 | FastAPI 기본 형식 |
 
 ### 4. 비고
 
-- 경로가 `/patients/...`로 시작하므로 라우터는 `app/apis/patients.py`에 있다.
-- `get_patient_or_404`로 환자를 먼저 확인한다. 환자는 있는데 진료기록이 없으면 **200 + 빈 배열 `[]`**, 환자 자체가 없을 때만 404.
-- 증상 생략은 서버에서 한다 (`pages.js`가 `r.symptoms`를 그대로 출력). `MedicalRecordListItem`의 `field_serializer`가 공백 포함 글자 수(`len`) 100자 기준으로 자동 처리한다.
-- NFR-MDR-001에 따라 3초 이내에 응답한다 (`patient_id` 인덱스 사용).
+- 정렬: `created_at` 내림차순(최신 등록순). 같은 시각이면 `id` 내림차순.
+- 증상 100자 생략은 응답 스키마(`MedicalRecordListItem`)가 처리한다. DB에는 원문 전체가 저장된다.
+- 조회 조건은 SQL `WHERE patient_id = ?`로 처리하며, 4일차 모델의 `patient_id` 인덱스를 사용한다 (NFR-MDR-001, 3초 이내).
+- 주소가 `/patients`로 시작하므로 `app/apis/patients.py`에 둔다. 요구사항상으로는 진료기록 API(REQ-MDR-002, NFR-MDR-001)에 속한다.
+- 진료기록이 없는 환자는 404가 아니라 빈 배열 `[]`을 반환한다.
 
 ---
 
@@ -814,7 +802,7 @@ sqlite3 ai_health.db "INSERT INTO patients (name, age, gender, phone, created_at
 | 항목 | 내용 |
 | ---- | ---- |
 | API 이름 | 진료기록 상세 조회 API |
-| 설명 | 로그인된 사내 개발진, 의료 실무진, 연구진이 특정 진료기록의 상세 정보와 촬영된 흉부 X-Ray 이미지를 조회한다. |
+| 설명 | 로그인된 사내 개발진, 의료 실무진, 연구진(`StaffUser`)이 특정 진료기록의 상세 정보와 촬영된 흉부 X-Ray 이미지를 조회한다. |
 | 엔드포인트(Endpoint) | `/api/v1/medical-records/{record_id}` |
 | 메서드(Method) | `GET` |
 | 인증 필요 여부 | Y (`StaffUser` — 승인 완료된 사내 직원, `pending` 제외) |
@@ -851,18 +839,18 @@ sqlite3 ai_health.db "INSERT INTO patients (name, age, gender, phone, created_at
   "patient_id": 1,
   "chart_number": "CHART-20261207-001",
   "symptoms": "기침 및 발열 증상이 3일간 지속되어 내원함. 흉부 청진 시 특이 소견 관찰되어 흉부 X-Ray 촬영을 진행함.",
-  "xray_image_url": "/media/xray/3f2a9c1e5b7d4e0f9a8b6c5d4e3f2a1b.png",
+  "xray_image_url": "/media/xray/20261207_patient1_chest.png",
   "created_at": "2026-12-07T14:30:00"
 }
 ```
 
 | 필드명 | 타입 | 설명 |
 | ------ | ---- | ---- |
-| id | integer | 진료기록 고유 ID |
+| id | integer | 진료 기록 고유 ID |
 | patient_id | integer | 환자 고유 ID (프론트엔드의 "환자로 돌아가기" 버튼이 사용) |
-| chart_number | string | 진료 차트 번호 |
+| chart_number | string | 진료 차트 넘버 |
 | symptoms | string | 진료된 증상 전문 (100자 생략 없이 전체 내용 반환) |
-| xray_image_url | string \| null | 서버에 저장된 흉부 X-Ray 이미지 접근 URL 경로 (이미지가 없으면 null) |
+| xray_image_url | string \| null | 서버에 저장된 흉부 X-Ray 이미지 접근 URL 경로 |
 | created_at | string (date-time) | 진료기록 생성일시 |
 
 #### 실패
@@ -873,25 +861,13 @@ sqlite3 ai_health.db "INSERT INTO patients (name, age, gender, phone, created_at
 | 401 | 토큰 만료 · 유효하지 않은 토큰 | `인증 정보가 유효하지 않습니다. 다시 로그인해 주세요.` |
 | 403 | 승인 대기(`pending`) 계정 | `권한이 부여되지 않은 사용자입니다. 관리자에게 권한을 요청해 주세요.` |
 | 403 | 비활성화된 계정 | `비활성화된 사용자입니다.` |
-| 404 | 존재하지 않는 진료기록 ID | `진료기록을 찾을 수 없습니다.` |
-| 422 | 경로 파라미터 타입 오류 | FastAPI 기본 형식 (아래 예시) |
-
-```json
-{
-  "detail": [
-    {
-      "loc": ["path", "record_id"],
-      "msg": "Input should be a valid integer",
-      "type": "int_parsing"
-    }
-  ]
-}
-```
+| 404 | 해당 `record_id`의 진료기록이 존재하지 않는 경우 | `진료기록을 찾을 수 없습니다.` |
+| 422 | `record_id` 경로 파라미터가 정수가 아닌 경우 | FastAPI 기본 검증 오류 배열 (`detail[]`) |
 
 ### 4. 비고
 
 - 진료기록 목록 조회(REQ-MDR-002)에서는 증상이 100자 초과 시 `…`로 생략되지만, 상세 조회(REQ-MDR-003)에서는 **증상(`symptoms`) 전체 원문**을 반환한다.
-- `MedicalRecord`와 `XrayImage`(1:N) 관계를 `get_record_or_404()`가 `selectinload`로 함께 로드하고, `MedicalRecordDetailResponse.from_record()`가 첫 번째 이미지 URL을 `xray_image_url`로 반환한다.
+- `MedicalRecord`와 `XrayImage`(1:N) 관계를 `selectinload`로 함께 로드하여 가장 먼저 등록된 X-Ray 이미지 URL(`xray_image_url`)을 반환하며, 세부 구조는 `app/schemas/medical_record.py`의 `MedicalRecordDetailResponse` 스키마를 따른다.
 - 존재하지 않는 `record_id` 조회 시 공통 헬퍼 함수 `get_record_or_404()`를 통해 404를 반환한다.
 - 이 응답 스키마는 진료기록 등록 API(6번)의 응답과 같다.
 - 비기능 요구사항(NFR-MDR-001)에 따라 모든 요청은 최대 **3초 이내**에 처리하고 응답한다 (`X-Process-Time` 헤더로 확인).
@@ -980,4 +956,3 @@ WARNING  API 응답 시간 초과(NFR): POST /api/v1/medical-records 3.2140초 (
 | - | ---- | ----------- | ---- |
 | 1 | 환자 수정에 빈 JSON `{}` 요청 | 400 `수정할 정보를 입력해 주세요.` | 4번 (vancouver1126) |
 | 2 | 환자 수정에 허용되지 않은 필드(`age`, `gender` 등) | 422 (`extra="forbid"`) — 무시하는 방법도 가능 | 4번 (vancouver1126) |
-| 3 | 진료기록 목록 명세 끊긴 부분 | 공통 규칙 기준으로 채움 | 7번 (cmj172033 확인) |
