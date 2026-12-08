@@ -149,7 +149,4 @@ async def predict_pneumonia(record_id: int, staff_user: StaffUser, db: DbSession
     summary="예측 결과 목록 (REQ-PRED-002)",
 )
 async def get_record_analyses(record_id: int, staff_user: StaffUser, db: DbSession):
-    # TODO [CES] 아래 한 줄을 지우고 서비스 결과를 return
-    #   return await ai_analysis_service.list_by_record(db, record_id)
-    # (구현 전에도 웹 진료기록 상세 화면이 열리도록 6일차 임시 API 처럼 빈 배열을 돌려줌)
-    return []
+    return await ai_analysis_service.list_by_record(db, record_id)

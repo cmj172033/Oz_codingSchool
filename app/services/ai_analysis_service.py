@@ -69,5 +69,5 @@ async def list_by_record(db: AsyncSession, record_id: int) -> list[AiAnalysisRes
     """1. 진료기록 찾기 (없으면 404)  → await get_record_or_404(db, record_id)
     2. 목록 return               → ai_analysis_repository.list_by_record(db, record_id)
     """
-    # TODO [CES] 여기부터 작성
-    raise NotImplementedError("TODO [CES] list_by_record")
+    await get_record_or_404(db, record_id)
+    return await ai_analysis_repository.list_by_record(db, record_id)
