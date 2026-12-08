@@ -24,10 +24,22 @@ async def get_by_record_and_model(
     """record_id 와 ai_model 이 둘 다 같은 결과 한 개. 없으면 None.
 
     힌트: select(AiAnalysisResult).where(조건1, 조건2) → await db.scalar(...)
-         혹시 여러 개가 있어도 하나만 오도록 .limit(1)
+        혹시 여러 개가 있어도 하나만 오도록 .limit(1)
     """
-    # TODO [CMJ] 여기부터 작성
-    raise NotImplementedError("TODO [CMJ] get_by_record_and_model")
+
+    stmt = (
+        select(AiAnalysisResult)
+        .where(AiAnalysisResult.record_id == record_id, AiAnalysisResult.ai_model == ai_model)
+        .limit(1)
+    )
+    return await db.scalar(stmt)
+
+
+
+
+
+
+
 
 
 # ==================================================
@@ -37,7 +49,7 @@ async def list_by_record(db: AsyncSession, record_id: int) -> list[AiAnalysisRes
     """record_id 의 결과 전체. created_at 최신순, 같으면 id 큰 순.
 
     힌트: 6일차 cmj172033 님의 "환자별 진료기록 목록"(app/apis/patients.py)과 같은 모양
-         select(...).where(...).order_by(A.desc(), B.desc()) → (await db.scalars(...)).all()
+        select(...).where(...).order_by(A.desc(), B.desc()) → (await db.scalars(...)).all()
     """
     stmt = (
         select(AiAnalysisResult)

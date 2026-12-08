@@ -51,15 +51,45 @@ async def predict(db: AsyncSession, record_id: int) -> AiAnalysisResult:
     2. 같은 모델 결과가 이미 있으면 그대로 return (모델을 다시 돌리지 않음)
                                             → ai_analysis_repository.get_by_record_and_model(db, record_id, MODEL_NAME)
     3. X-Ray 가 없으면 400 (NO_XRAY_MESSAGE)
-       - record.xray_images 중 id 가 가장 작은 것 (진료기록 상세 화면과 같은 이미지)
+        - record.xray_images 중 id 가 가장 작은 것 (진료기록 상세 화면과 같은 이미지)
     4. 이미지 파일이 디스크에 없으면 404 (XRAY_FILE_NOT_FOUND_MESSAGE)
                                             → path = xray_path_from_url(image.image_url); path.is_file()
     5. 예측 → 저장 → return
                                             → is_pneumonia, confidence = await run_prediction(path)
                                             → ai_analysis_repository.create(db, record_id=..., ...)
     """
-    # TODO [CMJ] 여기부터 작성
-    raise NotImplementedError("TODO [CMJ] predict")
+
+    # 1. 진료기록 찾기 (없으면 404)
+    record = await get_record_or_404(db, record_id)
+
+    # 2. 같은 모델 결과가 있으면 그대로 반환 (AI 추론 안 함)
+    saved = await ai_analysis_repository.get_by_record_and_model(db, record_id, MODEL_NAME)
+    if saved is not None:
+        return saved
+
+    # 3. X-ray 없으면 400 · 여러 장이면 id 가장 작은 것 (상세 화면과 같은 사진)
+    if not record.xray_images:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=NO_XRAY_MESSAGE)
+    image = min(record.xray_images, key=lambda img: img.id)
+
+    # 4. 파일이 디스크에 없으면 404
+    path = xray_path_from_url(image.image_url)
+    if not path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=XRAY_FILE_NOT_FOUND_MESSAGE)
+
+    # 5. 예측 → 저장 → 반환
+    is_pneumonia, confidence = await run_prediction(path)
+    return await ai_analysis_repository.create(
+        db,
+        record_id=record_id,
+        is_pneumonia=is_pneumonia,
+        confidence=confidence,
+        ai_model=MODEL_NAME,
+    )
+
+
+
+
 
 
 # ==================================================
