@@ -39,8 +39,12 @@ async def list_by_record(db: AsyncSession, record_id: int) -> list[AiAnalysisRes
     힌트: 6일차 cmj172033 님의 "환자별 진료기록 목록"(app/apis/patients.py)과 같은 모양
          select(...).where(...).order_by(A.desc(), B.desc()) → (await db.scalars(...)).all()
     """
-    # TODO [CES] 여기부터 작성
-    raise NotImplementedError("TODO [CES] list_by_record")
+    stmt = (
+        select(AiAnalysisResult)
+        .where(AiAnalysisResult.record_id == record_id)
+        .order_by(AiAnalysisResult.created_at.desc(), AiAnalysisResult.id.desc())
+    )
+    return list((await db.scalars(stmt)).all())
 
 
 # ==================================================
