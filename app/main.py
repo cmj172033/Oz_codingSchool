@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -17,16 +18,33 @@ from app.apis.token import router as token_router  # A
 from app.apis.auth import router as auth_router    # B
 from app.apis.me import router as me_router        # C
 from app.apis.admin import router as admin_router  # D
+# [6일차] 환자 관리 · 진료기록 API 라우터 (각자 자기 함수 본문만 채우면 됨)
+from app.apis.patients import router as patients_router
+from app.apis.medical_records import router as medical_records_router
 from app.core.config import settings
+from worker.model import load_model
 
-app = FastAPI()
 
-# [5일차] NFR-USER-003 API 성능 측정 (A)
+# [7일차] 폐렴 예측 모델은 서버가 켜질 때 한 번만 메모리에 올린다. (요청마다 읽으면 느림)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    load_model()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+# [5일차] NFR-USER-003 · [6일차] NFR-PTNT-001, NFR-MDR-001 API 성능 측정
 # 모든 요청에 처리 시간을 X-Process-Time 헤더(초)로 붙이고,
-# User API 가 기준 시간(SLOW_API_THRESHOLD_SECONDS)을 넘으면 서버 로그에 경고를 남긴다.
-# 미들웨어라서 각 API(B·C·D) 코드는 바꿀 필요가 없다.
+# 아래 API 가 기준 시간(SLOW_API_THRESHOLD_SECONDS)을 넘으면 서버 로그에 경고를 남긴다.
+# 미들웨어라서 각 API 코드는 바꿀 필요가 없다.
 perf_logger = logging.getLogger("uvicorn.error")
-USER_API_PREFIXES = ("/api/v1/users", "/api/v1/admin")
+SLOW_API_PREFIXES = (
+    "/api/v1/users",
+    "/api/v1/admin",
+    "/api/v1/patients",         # 6일차
+    "/api/v1/medical-records",  # 6일차
+)
 
 
 @app.middleware("http")
@@ -36,9 +54,9 @@ async def add_process_time_header(request: Request, call_next):
     elapsed = time.perf_counter() - start
     response.headers["X-Process-Time"] = f"{elapsed:.4f}"
     threshold = settings.SLOW_API_THRESHOLD_SECONDS
-    if request.url.path.startswith(USER_API_PREFIXES) and elapsed > threshold:
+    if request.url.path.startswith(SLOW_API_PREFIXES) and elapsed > threshold:
         perf_logger.warning(
-            "NFR-USER-003 응답 시간 초과: %s %s %.4f초 (기준 %.1f초)",
+            "API 응답 시간 초과(NFR): %s %s %.4f초 (기준 %.1f초)",
             request.method,
             request.url.path,
             elapsed,
@@ -60,6 +78,10 @@ app.include_router(auth_router)
 app.include_router(me_router)
 app.include_router(admin_router)
 
+# [6일차] 환자 관리 · 진료기록 API 라우터 등록 (catch-all 라우트보다 먼저 등록해야 함)
+app.include_router(patients_router)
+app.include_router(medical_records_router)
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # 만약 static, media 폴더가 존재하지 않으면 생성
@@ -67,6 +89,8 @@ if not (BASE_DIR / "static").exists():
     os.mkdir(BASE_DIR / "static")
 if not (BASE_DIR / "media").exists():
     os.mkdir(BASE_DIR / "media")
+# [6일차] X-Ray 업로드 폴더 (media/xray)
+(BASE_DIR / settings.XRAY_UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
 
 # 'static' 폴더를 '/static' 경로로 마운트 (CSS, JS 파일 서빙용)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")

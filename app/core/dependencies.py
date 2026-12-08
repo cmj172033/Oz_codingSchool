@@ -1,7 +1,7 @@
 """API 에서 공통으로 쓰는 의존성 (공통 기반)
 
 사용 예)
-    from app.core.dependencies import DbSession, CurrentUser, AdminUser
+    from app.core.dependencies import DbSession, CurrentUser, AdminUser, StaffUser, MedicalUser
 
     @router.get("/me")
     async def get_me(current_user: CurrentUser): ...          # 로그인 필요 (C)
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db.databases import async_get_db
 from app.core.security import ACCESS_TOKEN_TYPE, decode_token_claims, is_token_issued_before_signup
-from app.models.enums import Role
+from app.models.enums import Department, Role
 from app.models.user import User
 
 # 로그인 API 가 form(username, password)을 받으므로 Swagger 의 Authorize 버튼으로 바로 로그인할 수 있다.
@@ -74,3 +74,41 @@ async def require_admin(current_user: CurrentUser) -> User:
 
 
 AdminUser = Annotated[User, Depends(require_admin)]
+
+
+# ---------------------------------------------------------------------------
+# [6일차] 환자 관리 · 진료기록 API 권한
+#
+#   StaffUser   : 로그인 + role 이 staff 또는 admin (가입 직후 pending 은 거절)
+#                 -> 환자 목록·상세·수정·삭제, 진료기록 목록·상세
+#   MedicalUser : StaffUser 조건 + 부서가 medical team (요구사항: "사내 의료인")
+#                 -> 환자 등록, 진료기록 등록
+#
+# 사용 예)
+#     @router.get("")
+#     async def list_patients(user: StaffUser, db: DbSession): ...
+# ---------------------------------------------------------------------------
+async def require_staff(current_user: CurrentUser) -> User:
+    """권한(role)을 아직 받지 못한 회원(pending)이면 403"""
+    if current_user.role not in (Role.STAFF, Role.ADMIN):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="권한이 부여되지 않은 사용자입니다. 관리자에게 권한을 요청해 주세요.",
+        )
+    return current_user
+
+
+StaffUser = Annotated[User, Depends(require_staff)]
+
+
+async def require_medical(staff_user: StaffUser) -> User:
+    """의료진(medical team)이 아니면 403 (환자·진료기록 등록 전용)"""
+    if staff_user.department != Department.MEDICAL:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="의료진만 등록할 수 있습니다.",
+        )
+    return staff_user
+
+
+MedicalUser = Annotated[User, Depends(require_medical)]
