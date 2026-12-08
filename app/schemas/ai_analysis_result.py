@@ -32,5 +32,4 @@ class AiAnalysisResponse(BaseModel):
 
         힌트: app/schemas/medical_record.py 의 _shorten_symptoms 와 같은 방식
         """
-        # TODO [VAN] 여기부터 작성 (지금은 받은 값을 그대로 돌려줌)
-        return value
+        return None if value == "" else value
