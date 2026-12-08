@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -21,8 +22,17 @@ from app.apis.admin import router as admin_router  # D
 from app.apis.patients import router as patients_router
 from app.apis.medical_records import router as medical_records_router
 from app.core.config import settings
+from worker.model import load_model
 
-app = FastAPI()
+
+# [7일차] 폐렴 예측 모델은 서버가 켜질 때 한 번만 메모리에 올린다. (요청마다 읽으면 느림)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    load_model()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 # [5일차] NFR-USER-003 · [6일차] NFR-PTNT-001, NFR-MDR-001 API 성능 측정
 # 모든 요청에 처리 시간을 X-Process-Time 헤더(초)로 붙이고,

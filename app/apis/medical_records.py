@@ -4,7 +4,8 @@
 
 - POST /api/v1/medical-records                      (REQ-MDR-001) roberthoh-hub  진료기록 등록 (X-Ray 업로드)  MedicalUser
 - GET  /api/v1/medical-records/{record_id}          (REQ-MDR-003) Chae-Eun Seo   진료기록 상세 조회           StaffUser
-- GET  /api/v1/medical-records/{record_id}/analyses (범위 밖)                   임시 API: 웹 화면 테스트용 빈 배열
+- [7일차] POST /api/v1/medical-records/{record_id}/predict  (REQ-PRED-001) cmj172033    폐렴 예측 실행   StaffUser
+- [7일차] GET  /api/v1/medical-records/{record_id}/analyses (REQ-PRED-002) Chae-Eun Seo 예측 결과 목록   StaffUser
 
 쓸 수 있는 공통 도구
 - 권한        : app.core.dependencies       -> StaffUser, MedicalUser, DbSession
@@ -22,7 +23,9 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app.core.dependencies import DbSession, MedicalUser, StaffUser
 from app.models.medical_record import MedicalRecord
 from app.models.xray_image import XrayImage
+from app.schemas.ai_analysis_result import AiAnalysisResponse
 from app.schemas.medical_record import MedicalRecordDetailResponse
+from app.services import ai_analysis_service
 from app.services.lookups import get_patient_or_404, get_record_or_404
 from app.services.xray_storage import delete_xray_files, save_xray_image
 
@@ -124,14 +127,29 @@ async def get_medical_record(record_id: int, staff_user: StaffUser, db: DbSessio
 
 
 # ==================================================
-# (범위 밖) AI 분석 결과 목록 — 임시
+# [7일차] REQ-PRED-001: 폐렴 예측 실행 — cmj172033
+# ==================================================
+@router.post(
+    "/{record_id}/predict",
+    response_model=AiAnalysisResponse,
+    summary="폐렴 예측 실행 (REQ-PRED-001)",
+)
+async def predict_pneumonia(record_id: int, staff_user: StaffUser, db: DbSession):
+    # TODO [CMJ] 아래 한 줄을 지우고 서비스 결과를 return
+    #   return await ai_analysis_service.predict(db, record_id)
+    raise not_implemented("cmj172033")
+
+
+# ==================================================
+# [7일차] REQ-PRED-002: 예측 결과 목록 — Chae-Eun Seo
 # ==================================================
 @router.get(
     "/{record_id}/analyses",
-    response_model=list[dict],
-    summary="[임시] AI 분석 결과 목록 — 웹 화면 테스트용 빈 배열",
+    response_model=list[AiAnalysisResponse],
+    summary="예측 결과 목록 (REQ-PRED-002)",
 )
-async def list_medical_record_analyses(record_id: int, staff_user: StaffUser):
-    """진료기록 상세 화면(pages.js renderRecordDetail)이 이 API 도 호출하므로,
-    없으면 화면이 열리지 않는다. AI 예측 과제(REQ-PRED) 전까지 빈 배열을 돌려준다."""
+async def get_record_analyses(record_id: int, staff_user: StaffUser, db: DbSession):
+    # TODO [CES] 아래 한 줄을 지우고 서비스 결과를 return
+    #   return await ai_analysis_service.list_by_record(db, record_id)
+    # (구현 전에도 웹 진료기록 상세 화면이 열리도록 6일차 임시 API 처럼 빈 배열을 돌려줌)
     return []
