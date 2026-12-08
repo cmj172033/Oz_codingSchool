@@ -2,6 +2,7 @@
 
 - save_xray_image()   : 진료기록 등록(REQ-MDR-001, D)에서 사용
 - delete_xray_files() : 환자 삭제(REQ-PTNT-005)에서 사용 (DB CASCADE 는 파일까지 지우지 않음)
+- xray_path_from_url(): [7일차] 폐렴 예측(REQ-PRED-001)에서 사용 (DB 의 image_url → 디스크 경로)
 
 저장 규칙 (설계 문서 0-7)
 - 저장 폴더: settings.XRAY_UPLOAD_DIR (기본 media/xray)
@@ -66,3 +67,12 @@ def delete_xray_files(image_urls: list[str]) -> None:
         file_name = Path(image_url).name
         if file_name:
             (UPLOAD_DIR / file_name).unlink(missing_ok=True)
+
+
+def xray_path_from_url(image_url: str) -> Path:
+    """[7일차] DB 의 image_url(/media/xray/<파일명>) → 실제 파일 경로(media/xray/<파일명>).
+
+    delete_xray_files() 와 같이 URL 의 마지막 이름만 쓰므로 UPLOAD_DIR 밖의 파일은 가리키지 않는다.
+    파일이 실제로 있는지는 호출한 쪽에서 path.is_file() 로 확인한다.
+    """
+    return UPLOAD_DIR / Path(image_url).name
