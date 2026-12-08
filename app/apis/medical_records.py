@@ -135,9 +135,7 @@ async def get_medical_record(record_id: int, staff_user: StaffUser, db: DbSessio
     summary="폐렴 예측 실행 (REQ-PRED-001)",
 )
 async def predict_pneumonia(record_id: int, staff_user: StaffUser, db: DbSession):
-    # TODO [CMJ] 아래 한 줄을 지우고 서비스 결과를 return
-    #   return await ai_analysis_service.predict(db, record_id)
-    raise not_implemented("cmj172033")
+    return await ai_analysis_service.predict(db, record_id)
 
 
 # ==================================================
