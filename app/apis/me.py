@@ -6,9 +6,6 @@
 - DELETE /api/v1/users/me           (REQ-USER-009)
 """
 
-import re
-import string
-
 from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
@@ -16,8 +13,10 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.dependencies import CurrentUser, DbSession
 from app.core.security import (
+    PASSWORD_POLICY_MESSAGE,
     delete_refresh_token_cookie,
     hash_password,
+    is_valid_password,
     verify_password,
 )
 from app.models.user import User
@@ -31,12 +30,6 @@ from app.schemas.user import UserResponse
 router = APIRouter(
     prefix="/api/v1/users",
     tags=["users"],
-)
-
-
-PASSWORD_POLICY_MESSAGE = (
-    "비밀번호는 대소문자, 특수문자, "
-    "숫자를 각 1개씩 포함한 8자리 이상이어야 합니다."
 )
 
 
@@ -154,15 +147,8 @@ async def change_password(
         )
 
     # 2. 새 비밀번호 정책 검증
-    is_valid_password = (
-        len(new_password) >= 8
-        and re.search(r"[A-Z]", new_password) is not None
-        and re.search(r"[a-z]", new_password) is not None
-        and re.search(r"[0-9]", new_password) is not None
-        and any(char in string.punctuation for char in new_password)
-    )
-
-    if not is_valid_password:
+    # [8일차] 회원가입(auth.py)과 같은 규칙 함수를 쓴다. (app/core/security.py, 공백 금지 포함)
+    if not is_valid_password(new_password):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=PASSWORD_POLICY_MESSAGE,
@@ -173,6 +159,8 @@ async def change_password(
         hash_password,
         new_password,
     )
+    # [8일차] 기존 토큰(다른 기기 포함)을 모두 무효로 만든다. 화면은 변경 후 다시 로그인하게 한다.
+    current_user.token_version += 1
 
     # 4. DB 저장
     try:

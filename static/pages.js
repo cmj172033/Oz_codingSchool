@@ -2,6 +2,10 @@
  * 페이지 렌더링 및 이벤트 핸들러 모음
  */
 
+// [8일차 CES] 화면 표시용 한글 라벨. API 값(영문)은 그대로 두고 표시만 바꾼다.
+const DEPT_LABELS = { 'developer': '개발팀', 'medical team': '의료진', 'researcher': '연구진' };
+const ROLE_LABELS = { 'pending': '승인대기', 'staff': '일반회원', 'admin': '관리자' };
+
 const pages = {
     async renderHome() {
         const html = await utils.loadTemplate('home');
@@ -60,9 +64,9 @@ const pages = {
         listBody.innerHTML = patients.map(p => `
             <tr>
                 <td>${p.id}</td>
-                <td>${p.name}</td>
+                <td>${utils.escapeHtml(p.name)}</td>
                 <td>${p.age}</td>
-                <td>${p.gender === 'male' ? '남성' : '여성'}</td>
+                <td>${utils.formatGender(p.gender)}</td>
                 <td>${utils.formatPhoneNumber(p.phone_number)}</td>
                 <td><button onclick="navigate('/patients/${p.id}')">상세보기</button></td>
             </tr>
@@ -88,7 +92,7 @@ const pages = {
         app.innerHTML = html;
         
         // 환자 정보 표시
-        document.getElementById('patient-name').innerText = `${patient.name} (${patient.gender === 'male' ? '남성' : '여성'})`;
+        document.getElementById('patient-name').innerText = `${patient.name} (${utils.formatGender(patient.gender)})`;
         document.getElementById('patient-info').innerText = `나이: ${patient.age}세 | 연락처: ${utils.formatPhoneNumber(patient.phone_number)}`;
         
         // 수정 폼 초기값 설정
@@ -110,9 +114,9 @@ const pages = {
         listBody.innerHTML = records.map(r => `
             <tr>
                 <td>${r.id}</td>
-                <td>${r.chart_number}</td>
-                <td>${r.symptoms}</td>
-                <td>${new Date(r.created_at).toLocaleString()}</td>
+                <td>${utils.escapeHtml(r.chart_number)}</td>
+                <td>${utils.escapeHtml(r.symptoms)}</td>
+                <td>${utils.formatDateTime(r.created_at)}</td>
                 <td><button onclick="navigate('/medical-records/${r.id}')">상세보기</button></td>
             </tr>
         `).join('');
@@ -147,14 +151,22 @@ const pages = {
         const record = await apis.getMedicalRecord(recordId);
         const analyses = await apis.getMedicalRecordAnalyses(recordId);
         const html = await utils.loadTemplate('record-detail');
+        if (!state.currentPage.startsWith('/medical-records/')) return;   // [8일차 RH-A] 이미 다른 화면이면 멈춤
         const app = document.getElementById('app');
         app.innerHTML = html;
         
         document.getElementById('record-id').innerText = record.id;
         document.getElementById('chart-number').innerText = record.chart_number;
         document.getElementById('symptoms-text').innerText = record.symptoms;
-        document.getElementById('created-at').innerText = new Date(record.created_at).toLocaleString();
-        document.getElementById('xray-img').src = record.xray_image_url;
+        document.getElementById('created-at').innerText = utils.formatDateTime(record.created_at);
+        // [8일차 RH-A] xray_image_url 이 null 이면 깨진 이미지 대신 숨긴다.
+        const xrayImg = document.getElementById('xray-img');
+        if (record.xray_image_url) {
+            xrayImg.src = record.xray_image_url;
+        } else {
+            xrayImg.removeAttribute('src');
+            xrayImg.style.display = 'none';
+        }
         
         document.getElementById('predict-btn').onclick = () => this.handlePredict(recordId);
         document.getElementById('back-to-patient-btn').onclick = () => navigate(`/patients/${record.patient_id}`);
@@ -179,11 +191,11 @@ const pages = {
                         ${analyses.map(a => `
                             <tr class="${a.is_pneumonia ? 'result-positive' : 'result-negative'}">
                                 <td>${a.id}</td>
-                                <td>${new Date(a.created_at).toLocaleString()}</td>
+                                <td>${utils.formatDateTime(a.created_at)}</td>
                                 <td><strong>${a.is_pneumonia ? 'Positive' : 'Negative'}</strong></td>
                                 <td>${a.confidence}%</td>
                                 <td>${a.heatmap_url ? `<a href="${a.heatmap_url}" target="_blank" rel="noopener noreferrer">보기</a>` : '없음'}</td>
-                                <td>${a.ai_model}</td>
+                                <td>${utils.escapeHtml(a.ai_model)}</td>
                             </tr>
                         `).join('')}
                     </tbody>
@@ -200,10 +212,10 @@ const pages = {
         // 현재 사용자 정보 표시
         document.getElementById('me-email').innerText = state.user.email;
         document.getElementById('me-name-display').innerText = state.user.name;
-        document.getElementById('me-department-display').innerText = state.user.department;
+        document.getElementById('me-department-display').innerText = DEPT_LABELS[state.user.department] ?? state.user.department;
         document.getElementById('me-gender-display').innerText = state.user.gender === 'male' ? '남성' : '여성';
         document.getElementById('me-phone-display').innerText = utils.formatPhoneNumber(state.user.phone_number);
-        document.getElementById('me-role-display').innerText = state.user.role;
+        document.getElementById('me-role-display').innerText = ROLE_LABELS[state.user.role] ?? state.user.role;
 
         // 수정 폼 초기값 설정
         document.getElementById('update-me-department').value = state.user.department;
@@ -241,9 +253,9 @@ const pages = {
         listBody.innerHTML = users.map(u => `
             <tr>
                 <td>${u.id}</td>
-                <td>${u.name}</td>
-                <td>${u.email}</td>
-                <td>${u.department}</td>
+                <td>${utils.escapeHtml(u.name)}</td>
+                <td>${utils.escapeHtml(u.email)}</td>
+                <td>${DEPT_LABELS[u.department] ?? utils.escapeHtml(u.department)}</td>
                 <td>${utils.formatPhoneNumber(u.phone_number)}</td>
                 <td>
                     <select onchange="pages.handleRoleUpdate(${u.id}, this.value)" ${u.id === state.user.id ? 'disabled' : ''}>
@@ -314,8 +326,10 @@ const pages = {
 
         try {
             await apis.updatePassword(data);
-            utils.showAlert('비밀번호가 변경되었습니다.', 'success');
+            // [8일차] 서버가 기존 토큰을 무효화하므로 바로 다시 로그인하게 한다.
             e.target.reset();
+            await utils.showAlert('비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해 주세요.', 'success');
+            await logout();
         } catch (err) {
             let msg = err.message;
             if (err.status === 400) {
@@ -328,7 +342,7 @@ const pages = {
     },
 
     async handleDeleteMe() {
-        if (!confirm('정말로 탈퇴하시겠습니까? 모든 데이터가 삭제됩니다.')) return;
+        if (!confirm('정말로 탈퇴하시겠습니까?\n계정과 개인정보(이메일·이름·전화번호)는 즉시 삭제되며 복구할 수 없습니다.\n등록한 진료기록과 X-ray 영상은 병원 기록으로 보존됩니다.')) return;
 
         try {
             await apis.deleteMe();
@@ -474,12 +488,20 @@ const pages = {
     },
 
     async handlePredict(recordId) {
+        // [8일차 VAN] 요청하는 동안 버튼을 꺼서 연타로 같은 예측이 중복 저장되지 않게 한다.
+        const predictBtn = document.getElementById('predict-btn');
+        if (predictBtn) {
+            if (predictBtn.disabled) return;
+            predictBtn.disabled = true;
+        }
         try {
             await apis.predictPneumonia(recordId);
             utils.showAlert('AI 예측이 완료되었습니다.', 'success');
             navigate(`/medical-records/${recordId}`, false);
         } catch (err) {
             utils.showAlert(`AI 예측 실패: ${err.message}`, 'error');
+        } finally {
+            if (predictBtn) predictBtn.disabled = false;
         }
     }
 };
