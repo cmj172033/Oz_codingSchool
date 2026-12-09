@@ -9,11 +9,13 @@
 - 파일 이름: <uuid4 hex>.<확장자>  (원본 파일명은 쓰지 않음)
 - DB 저장 값: settings.XRAY_URL_PREFIX + "/" + 파일 이름  (예: /media/xray/3f2a....png)
 """
+import io
 import uuid
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
+from PIL import Image, UnidentifiedImageError
 
 from app.core.config import settings
 
@@ -51,11 +53,24 @@ async def save_xray_image(file: UploadFile) -> str:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=TOO_LARGE_MESSAGE)
     if not data:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_TYPE_MESSAGE)
+    # [8일차 RH-A] 확장자만 png 인 가짜 파일은 예측(REQ-PRED-001)에서 500 이 나므로 저장 전에 실제 이미지인지 확인한다.
+    if not await run_in_threadpool(_is_real_image, bytes(data)):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_TYPE_MESSAGE)
 
     file_name = f"{uuid.uuid4().hex}.{extension}"
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     await run_in_threadpool((UPLOAD_DIR / file_name).write_bytes, bytes(data))
     return f"{settings.XRAY_URL_PREFIX}/{file_name}"
+
+
+def _is_real_image(data: bytes) -> bool:
+    """[8일차 RH-A] 파일 내용이 실제 JPEG 또는 PNG 이미지인지 Pillow 로 확인한다. (확장자만 바꾼 텍스트 파일 등 차단)"""
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            image.verify()
+            return image.format in {"JPEG", "PNG"}
+    except (UnidentifiedImageError, OSError, SyntaxError):
+        return False
 
 
 def delete_xray_files(image_urls: list[str]) -> None:

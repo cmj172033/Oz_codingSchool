@@ -27,6 +27,8 @@ class User(Base):
     role: Mapped[Role] = mapped_column(Enum(Role, name="role"), nullable=False)
     # 계정 활성화 여부
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="1")
+    # [8일차] 토큰 버전. 로그아웃·비밀번호 변경 때 +1 하면 그 전에 발급된 액세스·리프레시 토큰이 모두 무효가 된다.
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, onupdate=func.now())
 

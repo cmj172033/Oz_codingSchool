@@ -5,6 +5,14 @@
 
 const API_BASE = '/api/v1';
 
+/** [8일차 RH-B] 토큰 재발급 실패를 알리는 오류. null 대신 던져서 핸들러가 실패를 성공으로 처리하지 않게 한다. */
+function authExpiredError() {
+    const err = new Error('로그인이 만료되었습니다. 다시 로그인해 주세요.');
+    err.status = 401;
+    err.authExpired = true;
+    return err;
+}
+
 const apis = {
     isRefreshing: false,
     refreshSubscribers: [],
@@ -37,7 +45,7 @@ const apis = {
                 // 토큰이 없는 경우 리프레시 시도 없이 로그아웃
                 if (!state.token) {
                     await logout();
-                    return null;
+                    throw authExpiredError();
                 }
 
                 // 이미 리프레시 중이면 대기열에 추가
@@ -72,12 +80,13 @@ const apis = {
                         // 리프레시 실패 시 로그아웃
                         this.isRefreshing = false;
                         await logout();
-                        return null;
+                        throw authExpiredError();
                     }
                 } catch (refreshErr) {
+                    if (refreshErr.authExpired) throw refreshErr;   // 위에서 이미 로그아웃함 (logout 중복 호출 방지)
                     this.isRefreshing = false;
                     await logout();
-                    return null;
+                    throw authExpiredError();
                 }
             }
             
@@ -115,7 +124,7 @@ const apis = {
             if (response.status === 204) return null;
             return await response.json();
         } catch (err) {
-            if (url !== '/users/login' && !skipAlert) {
+            if (url !== '/users/login' && !skipAlert && !err.authExpired) {
                 utils.showAlert(err.message, 'error', '오류');
             }
             throw err;
