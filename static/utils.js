@@ -3,6 +3,31 @@
  */
 
 const utils = {
+    /**
+     * [8일차 RH-A] 서버 시각(UTC, 시간대 표기 없음)을 한국 시각 문자열로 바꾼다.
+     * 예) "2026-12-09T07:51:49" → "2026. 12. 9. 오후 4:51:49"
+     */
+    formatDateTime(value) {
+        if (!value) return '-';
+        const hasZone = /(Z|[+-]\d{2}:?\d{2})$/.test(value);
+        return new Date(hasZone ? value : `${value}Z`).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+    },
+
+    /** [8일차 RH-A] 환자 성별 표시. DB 의 null(기존 환자)은 '미등록' */
+    formatGender(value) {
+        return ({ male: '남성', female: '여성' })[value] ?? '미등록';
+    },
+
+    /** [8일차 RH-A] innerHTML 에 넣는 사용자 입력값의 HTML 특수문자를 바꾼다. (XSS 차단) */
+    escapeHtml(value) {
+        return String(value ?? '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#39;');
+    },
+
     showAlert(message, type = 'info', title = '알림') {
         const modal = document.getElementById('alert-modal');
         const iconEl = document.getElementById('alert-modal-icon');

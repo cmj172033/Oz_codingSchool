@@ -103,7 +103,7 @@ function updateNav() {
         }
         
         authLink.innerHTML = `
-            <span class="user-info" onclick="navigate('/my-page')" style="cursor: pointer;">${state.user.name}(${state.user.department})</span>
+            <span class="user-info" onclick="navigate('/my-page')" style="cursor: pointer;">${utils.escapeHtml(state.user.name)}(${utils.escapeHtml(state.user.department)})</span>
             <a href="#" onclick="logout(event)" class="nav-btn logout-btn">로그아웃</a>
         `;
     } else {
@@ -140,7 +140,8 @@ async function navigate(path, pushState = true) {
             return;
         }
 
-        if (state.user && state.user.role === 'pending' && !publicPaths.includes(pathname)) {
+        // [8일차 RH-B] 승인 대기 회원도 마이페이지는 볼 수 있다. (REQ-USER-006)
+        if (state.user && state.user.role === 'pending' && !publicPaths.includes(pathname) && pathname !== '/my-page') {
             utils.showAlert('승인 대기 중인 사용자입니다. 관리자의 승인 이후에 사용가능합니다.', 'error', '접근 제한');
             await navigate('/');
             return;
@@ -179,7 +180,8 @@ async function navigate(path, pushState = true) {
             app.innerHTML = '<div class="card"><h2>404</h2><p>페이지를 찾을 수 없습니다.</p></div>';
         }
     } catch (err) {
-        app.innerHTML = `<div class="card"><h2>오류</h2><p>${err.message}</p><button onclick="navigate('/')">홈으로</button></div>`;
+        if (err.authExpired) return;   // [8일차 RH-B] 이미 로그인 화면으로 이동했으면 오류 카드로 덮지 않는다.
+        app.innerHTML = `<div class="card"><h2>오류</h2><p>${utils.escapeHtml(err.message)}</p><button onclick="navigate('/')">홈으로</button></div>`;
     }
 }
 

@@ -35,6 +35,7 @@ async def get_current_user(
 
     - 토큰이 없거나 잘못됐거나 만료됨 -> 401 (프론트엔드가 401 을 받으면 /users/refresh 로 재발급을 시도함)
     - 토큰이 회원 가입 전에 발급됨(탈퇴 회원의 id 재사용) -> 401
+    - [8일차] 토큰 버전이 DB 와 다름(로그아웃·비밀번호 변경 이전에 발급된 토큰) -> 401
     - 비활성화된 계정 -> 403
     """
     credentials_exception = HTTPException(
@@ -51,6 +52,8 @@ async def get_current_user(
     if user is None:
         raise credentials_exception
     if is_token_issued_before_signup(claims.issued_at, user.created_at):
+        raise credentials_exception
+    if claims.token_version != user.token_version:
         raise credentials_exception
     if not user.is_active:
         raise HTTPException(
